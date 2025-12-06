@@ -1,0 +1,9 @@
+# .gitignore
+venv/
+__pycache__/
+*.pyc
+*.exe
+build/
+dist/
+*.spec
+drowsiness_config.json
