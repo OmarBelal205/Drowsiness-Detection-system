@@ -24,13 +24,63 @@ except ImportError:
     has_tts = False
 
 
+class ModernButton(tk.Canvas):
+    """Custom modern button with hover effects"""
+    def __init__(self, parent, text, command, bg_color="#4A90E2", hover_color="#357ABD", 
+                 text_color="white", width=200, height=40):
+        super().__init__(parent, width=width, height=height, highlightthickness=0, bg=parent['bg'])
+        
+        self.bg_color = bg_color
+        self.hover_color = hover_color
+        self.text_color = text_color
+        self.command = command
+        self.text = text
+        
+        # Draw button
+        self.rect = self.create_rectangle(0, 0, width, height, fill=bg_color, outline="", width=0)
+        self.text_id = self.create_text(width/2, height/2, text=text, fill=text_color, 
+                                        font=("Segoe UI", 11, "bold"))
+        
+        # Bind events
+        self.bind("<Enter>", self.on_enter)
+        self.bind("<Leave>", self.on_leave)
+        self.bind("<Button-1>", self.on_click)
+        
+    def on_enter(self, e):
+        self.itemconfig(self.rect, fill=self.hover_color)
+        
+    def on_leave(self, e):
+        self.itemconfig(self.rect, fill=self.bg_color)
+        
+    def on_click(self, e):
+        if self.command:
+            self.command()
+    
+    def configure_text(self, text):
+        self.itemconfig(self.text_id, text=text)
+
+
 class DrowsinessDetectorApp:
     def __init__(self, root):
         self.root = root
         self.root.title("Drowsiness Detection System")
-        self.root.geometry("1050x850")  # Made bigger
-        # Allow resizing
+        self.root.geometry("1100x900")
         self.root.resizable(True, True)
+        
+        # Modern color scheme
+        self.colors = {
+            'bg': '#1E1E2E',
+            'card': '#2A2A3E',
+            'accent': '#4A90E2',
+            'success': '#50C878',
+            'danger': '#E74C3C',
+            'warning': '#F39C12',
+            'text': '#E0E0E0',
+            'text_dim': '#A0A0A0',
+            'border': '#3A3A4E'
+        }
+        
+        self.root.configure(bg=self.colors['bg'])
         
         # Variables
         self.is_running = False
@@ -51,7 +101,7 @@ class DrowsinessDetectorApp:
         self.RIGHT_EYE = [33, 160, 158, 133, 153, 144]
         
         # Create UI
-        self.create_ui()
+        self.create_modern_ui()
         
         # Bind close event
         self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
@@ -79,16 +129,35 @@ class DrowsinessDetectorApp:
         with open('drowsiness_config.json', 'w') as f:
             json.dump(self.config, f, indent=4)
     
-    def create_ui(self):
-        """Create the user interface"""
-        # Configure root grid weights
+    def create_card(self, parent, title):
+        """Create a modern card widget"""
+        card = tk.Frame(parent, bg=self.colors['card'], relief=tk.FLAT)
+        
+        # Title
+        title_label = tk.Label(card, text=title, bg=self.colors['card'], 
+                              fg=self.colors['text'], font=("Segoe UI", 12, "bold"))
+        title_label.pack(anchor=tk.W, padx=20, pady=(15, 10))
+        
+        # Separator
+        separator = tk.Frame(card, bg=self.colors['border'], height=1)
+        separator.pack(fill=tk.X, padx=20, pady=(0, 15))
+        
+        # Content frame
+        content = tk.Frame(card, bg=self.colors['card'])
+        content.pack(fill=tk.BOTH, expand=True, padx=20, pady=(0, 15))
+        
+        return card, content
+    
+    def create_modern_ui(self):
+        """Create the modern user interface"""
+        # Configure root
         self.root.grid_rowconfigure(0, weight=1)
         self.root.grid_columnconfigure(0, weight=1)
         
-        # Create canvas with scrollbar for entire window
-        canvas = tk.Canvas(self.root)
-        scrollbar = ttk.Scrollbar(self.root, orient="vertical", command=canvas.yview)
-        scrollable_frame = ttk.Frame(canvas)
+        # Main scrollable container
+        canvas = tk.Canvas(self.root, bg=self.colors['bg'], highlightthickness=0)
+        scrollbar = tk.Scrollbar(self.root, orient="vertical", command=canvas.yview)
+        scrollable_frame = tk.Frame(canvas, bg=self.colors['bg'])
         
         scrollable_frame.bind(
             "<Configure>",
@@ -98,133 +167,207 @@ class DrowsinessDetectorApp:
         canvas.create_window((0, 0), window=scrollable_frame, anchor="nw")
         canvas.configure(yscrollcommand=scrollbar.set)
         
-        # Pack canvas and scrollbar
         canvas.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
         
-        # Enable mouse wheel scrolling
+        # Mouse wheel scrolling
         def _on_mousewheel(event):
             canvas.yview_scroll(int(-1*(event.delta/120)), "units")
         canvas.bind_all("<MouseWheel>", _on_mousewheel)
         
-        # Main container (now inside scrollable frame)
-        main_frame = ttk.Frame(scrollable_frame, padding="10")
-        main_frame.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
-        main_frame.grid_rowconfigure(0, weight=0)
-        main_frame.grid_rowconfigure(1, weight=0)
-        main_frame.grid_rowconfigure(2, weight=1)
-        main_frame.grid_columnconfigure(0, weight=1)
-        main_frame.grid_columnconfigure(1, weight=1)
+        # Header
+        header = tk.Frame(scrollable_frame, bg=self.colors['bg'])
+        header.pack(fill=tk.X, padx=20, pady=(20, 10))
         
-        # Video frame
-        video_frame = ttk.LabelFrame(main_frame, text="Camera Feed", padding="5")
-        video_frame.grid(row=0, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        title_label = tk.Label(header, text="👁️ Drowsiness Detection System", 
+                              bg=self.colors['bg'], fg=self.colors['text'],
+                              font=("Segoe UI", 24, "bold"))
+        title_label.pack(side=tk.LEFT)
         
-        # Fixed size canvas for video
-        self.video_canvas = tk.Canvas(video_frame, width=640, height=480, bg='black', highlightthickness=0)
-        self.video_canvas.pack()
+        # Status indicator
+        self.status_dot = tk.Canvas(header, width=20, height=20, bg=self.colors['bg'], 
+                                    highlightthickness=0)
+        self.status_dot.pack(side=tk.RIGHT, padx=(0, 10))
+        self.status_circle = self.status_dot.create_oval(2, 2, 18, 18, 
+                                                         fill=self.colors['danger'], outline="")
         
-        self.video_label = tk.Label(self.video_canvas, bg='black')
+        self.status_label = tk.Label(header, text="Offline", bg=self.colors['bg'], 
+                                    fg=self.colors['danger'], font=("Segoe UI", 11, "bold"))
+        self.status_label.pack(side=tk.RIGHT)
+        
+        # Main content area
+        content_frame = tk.Frame(scrollable_frame, bg=self.colors['bg'])
+        content_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
+        
+        # Left column
+        left_column = tk.Frame(content_frame, bg=self.colors['bg'])
+        left_column.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 10))
+        
+        # Video card
+        video_card, video_content = self.create_card(left_column, "📹 Live Camera Feed")
+        video_card.pack(fill=tk.BOTH, expand=True, pady=(0, 15))
+        
+        # Video display with rounded appearance
+        video_frame = tk.Frame(video_content, bg='#000000', relief=tk.FLAT)
+        video_frame.pack()
+        
+        self.video_canvas = tk.Canvas(video_frame, width=640, height=480, 
+                                      bg='#000000', highlightthickness=0)
+        self.video_canvas.pack(padx=2, pady=2)
+        
+        self.video_label = tk.Label(self.video_canvas, bg='#000000')
         self.video_label.place(x=0, y=0)
         
-        # Control panel
-        control_frame = ttk.LabelFrame(main_frame, text="Controls", padding="10")
-        control_frame.grid(row=1, column=0, sticky=(tk.W, tk.E, tk.N, tk.S), padx=(0, 5))
+        # Control buttons
+        button_frame = tk.Frame(video_content, bg=self.colors['card'])
+        button_frame.pack(pady=(15, 0))
         
-        # Start/Stop button
-        self.start_button = ttk.Button(control_frame, text="Start Detection", 
-                                       command=self.toggle_detection, width=20)
-        self.start_button.grid(row=0, column=0, pady=5)
+        self.start_button = ModernButton(button_frame, "▶ Start Detection", 
+                                        self.toggle_detection, 
+                                        bg_color=self.colors['success'],
+                                        hover_color="#45B369")
+        self.start_button.pack(side=tk.LEFT, padx=5)
         
-        # Status label
-        self.status_label = tk.Label(control_frame, text="Status: Stopped", 
-                                     font=('Arial', 10, 'bold'), fg='red')
-        self.status_label.grid(row=1, column=0, pady=5)
+        test_button = ModernButton(button_frame, "🔍 Test Camera", 
+                                   self.test_camera,
+                                   bg_color=self.colors['accent'],
+                                   hover_color="#357ABD",
+                                   width=150)
+        test_button.pack(side=tk.LEFT, padx=5)
         
-        # Statistics
-        stats_frame = ttk.LabelFrame(control_frame, text="Statistics", padding="10")
-        stats_frame.grid(row=2, column=0, pady=10, sticky=(tk.W, tk.E))
+        # Stats card
+        stats_card, stats_content = self.create_card(left_column, "📊 Real-time Statistics")
+        stats_card.pack(fill=tk.X)
         
-        self.ear_label = tk.Label(stats_frame, text="EAR: 0.00", font=('Arial', 9))
-        self.ear_label.grid(row=0, column=0, sticky=tk.W, pady=2)
+        # Stats grid
+        stats_grid = tk.Frame(stats_content, bg=self.colors['card'])
+        stats_grid.pack(fill=tk.X)
         
-        self.frames_label = tk.Label(stats_frame, text="Closed Frames: 0", font=('Arial', 9))
-        self.frames_label.grid(row=1, column=0, sticky=tk.W, pady=2)
+        self.create_stat_box(stats_grid, "Eye Aspect Ratio", "0.00", 0, 0)
+        self.create_stat_box(stats_grid, "Closed Frames", "0", 0, 1)
+        self.create_stat_box(stats_grid, "Total Alerts", "0", 1, 0)
+        self.create_stat_box(stats_grid, "Face Status", "Not Detected", 1, 1)
         
-        self.alerts_label = tk.Label(stats_frame, text="Total Alerts: 0", font=('Arial', 9))
-        self.alerts_label.grid(row=2, column=0, sticky=tk.W, pady=2)
+        # Right column
+        right_column = tk.Frame(content_frame, bg=self.colors['bg'])
+        right_column.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(10, 0))
         
-        self.face_status_label = tk.Label(stats_frame, text="Face: Not Detected", 
-                                          font=('Arial', 9), fg='red')
-        self.face_status_label.grid(row=3, column=0, sticky=tk.W, pady=2)
+        # Settings card
+        settings_card, settings_content = self.create_card(right_column, "⚙️ Settings")
+        settings_card.pack(fill=tk.BOTH, pady=(0, 15))
         
-        # Settings panel
-        settings_frame = ttk.LabelFrame(main_frame, text="Settings", padding="10")
-        settings_frame.grid(row=1, column=1, sticky=(tk.W, tk.E, tk.N, tk.S))
+        # Settings with modern sliders and toggles
+        self.create_setting_row(settings_content, "EAR Threshold", 0.1, 0.4, 0.01, 'eye_ar_thresh')
+        self.create_setting_row(settings_content, "Alert Frames", 10, 60, 5, 'consec_frames')
+        self.create_setting_row(settings_content, "Camera Index", 0, 5, 1, 'camera_index')
         
-        # EAR Threshold
-        ttk.Label(settings_frame, text="EAR Threshold:").grid(row=0, column=0, sticky=tk.W, pady=5)
-        self.ear_thresh_var = tk.DoubleVar(value=self.config['eye_ar_thresh'])
-        ear_spinbox = ttk.Spinbox(settings_frame, from_=0.1, to=0.4, increment=0.01,
-                                  textvariable=self.ear_thresh_var, width=10)
-        ear_spinbox.grid(row=0, column=1, sticky=tk.W, pady=5)
+        # Checkboxes
+        checkbox_frame = tk.Frame(settings_content, bg=self.colors['card'])
+        checkbox_frame.pack(fill=tk.X, pady=(10, 0))
         
-        # Consecutive Frames
-        ttk.Label(settings_frame, text="Alert After Frames:").grid(row=1, column=0, sticky=tk.W, pady=5)
-        self.frames_var = tk.IntVar(value=self.config['consec_frames'])
-        frames_spinbox = ttk.Spinbox(settings_frame, from_=10, to=60, increment=5,
-                                     textvariable=self.frames_var, width=10)
-        frames_spinbox.grid(row=1, column=1, sticky=tk.W, pady=5)
-        
-        # Audio alert checkbox
         self.audio_var = tk.BooleanVar(value=self.config['enable_audio'])
-        audio_check = ttk.Checkbutton(settings_frame, text="Enable Audio Alerts",
-                                     variable=self.audio_var)
-        audio_check.grid(row=2, column=0, columnspan=2, sticky=tk.W, pady=5)
+        audio_check = tk.Checkbutton(checkbox_frame, text="🔊 Audio Alerts", 
+                                    variable=self.audio_var, bg=self.colors['card'],
+                                    fg=self.colors['text'], selectcolor=self.colors['accent'],
+                                    font=("Segoe UI", 10), activebackground=self.colors['card'])
+        audio_check.pack(anchor=tk.W, pady=5)
         
-        # TTS checkbox
         self.tts_var = tk.BooleanVar(value=self.config['enable_tts'])
-        tts_check = ttk.Checkbutton(settings_frame, text="Enable Voice Warnings",
-                                   variable=self.tts_var)
-        tts_check.grid(row=3, column=0, columnspan=2, sticky=tk.W, pady=5)
+        tts_check = tk.Checkbutton(checkbox_frame, text="🎤 Voice Warnings", 
+                                   variable=self.tts_var, bg=self.colors['card'],
+                                   fg=self.colors['text'], selectcolor=self.colors['accent'],
+                                   font=("Segoe UI", 10), activebackground=self.colors['card'])
+        tts_check.pack(anchor=tk.W, pady=5)
         
-        # Camera index
-        ttk.Label(settings_frame, text="Camera Index:").grid(row=4, column=0, sticky=tk.W, pady=5)
-        self.camera_var = tk.IntVar(value=self.config['camera_index'])
-        camera_spinbox = ttk.Spinbox(settings_frame, from_=0, to=5, increment=1,
-                                    textvariable=self.camera_var, width=10)
-        camera_spinbox.grid(row=4, column=1, sticky=tk.W, pady=5)
+        # Save button
+        save_btn = ModernButton(settings_content, "💾 Save Settings", 
+                               self.save_settings, width=250,
+                               bg_color=self.colors['accent'])
+        save_btn.pack(pady=(15, 0))
         
-        # Save settings button
-        save_button = ttk.Button(settings_frame, text="Save Settings", 
-                                command=self.save_settings)
-        save_button.grid(row=5, column=0, columnspan=2, pady=10)
+        # Log card
+        log_card, log_content = self.create_card(right_column, "📝 Alert Log")
+        log_card.pack(fill=tk.BOTH, expand=True)
         
-        # Test camera button
-        test_button = ttk.Button(settings_frame, text="Test Camera", 
-                                command=self.test_camera)
-        test_button.grid(row=6, column=0, columnspan=2, pady=5)
+        # Log text with scrollbar
+        log_frame = tk.Frame(log_content, bg=self.colors['card'])
+        log_frame.pack(fill=tk.BOTH, expand=True)
         
-        # Log panel
-        log_frame = ttk.LabelFrame(main_frame, text="Alert Log", padding="10")
-        log_frame.grid(row=2, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(10, 0))
-        
-        # Create frame for text and scrollbar
-        log_container = ttk.Frame(log_frame)
-        log_container.pack(fill=tk.BOTH, expand=True)
-        
-        # Log text widget with scrollbar
-        log_scroll = ttk.Scrollbar(log_container, orient=tk.VERTICAL)
+        log_scroll = tk.Scrollbar(log_frame, orient=tk.VERTICAL)
         log_scroll.pack(side=tk.RIGHT, fill=tk.Y)
         
-        self.log_text = tk.Text(log_container, height=8, width=100, 
-                                yscrollcommand=log_scroll.set, wrap=tk.WORD)
+        self.log_text = tk.Text(log_frame, height=15, width=40, 
+                               yscrollcommand=log_scroll.set, wrap=tk.WORD,
+                               bg='#1a1a2e', fg=self.colors['text'],
+                               font=("Consolas", 9), relief=tk.FLAT,
+                               insertbackground=self.colors['text'])
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         log_scroll.config(command=self.log_text.yview)
         
         # Clear log button
-        clear_button = ttk.Button(log_frame, text="Clear Log", command=self.clear_log)
-        clear_button.pack(pady=(5, 0))
+        clear_btn = ModernButton(log_content, "🗑️ Clear Log", 
+                                self.clear_log, width=250,
+                                bg_color=self.colors['danger'],
+                                hover_color="#C0392B")
+        clear_btn.pack(pady=(10, 0))
+    
+    def create_stat_box(self, parent, label, value, row, col):
+        """Create a stat display box"""
+        box = tk.Frame(parent, bg='#1a1a2e', relief=tk.FLAT)
+        box.grid(row=row, column=col, padx=10, pady=10, sticky="nsew")
+        parent.grid_columnconfigure(col, weight=1)
+        
+        label_widget = tk.Label(box, text=label, bg='#1a1a2e', 
+                               fg=self.colors['text_dim'], 
+                               font=("Segoe UI", 9))
+        label_widget.pack(pady=(10, 5))
+        
+        value_widget = tk.Label(box, text=value, bg='#1a1a2e', 
+                               fg=self.colors['text'], 
+                               font=("Segoe UI", 16, "bold"))
+        value_widget.pack(pady=(0, 10))
+        
+        # Store references
+        if "Eye" in label:
+            self.ear_value = value_widget
+        elif "Frames" in label:
+            self.frames_value = value_widget
+        elif "Alerts" in label:
+            self.alerts_value = value_widget
+        elif "Status" in label:
+            self.face_value = value_widget
+    
+    def create_setting_row(self, parent, label, from_, to, increment, config_key):
+        """Create a setting row with slider"""
+        frame = tk.Frame(parent, bg=self.colors['card'])
+        frame.pack(fill=tk.X, pady=10)
+        
+        label_widget = tk.Label(frame, text=label, bg=self.colors['card'],
+                               fg=self.colors['text'], font=("Segoe UI", 10))
+        label_widget.pack(side=tk.LEFT)
+        
+        var = tk.DoubleVar(value=self.config[config_key]) if isinstance(from_, float) else tk.IntVar(value=self.config[config_key])
+        
+        value_label = tk.Label(frame, text=str(self.config[config_key]), 
+                              bg=self.colors['card'], fg=self.colors['accent'],
+                              font=("Segoe UI", 10, "bold"), width=6)
+        value_label.pack(side=tk.RIGHT)
+        
+        slider = tk.Scale(frame, from_=from_, to=to, resolution=increment,
+                         orient=tk.HORIZONTAL, variable=var, bg=self.colors['card'],
+                         fg=self.colors['text'], troughcolor='#1a1a2e',
+                         highlightthickness=0, showvalue=False,
+                         activebackground=self.colors['accent'],
+                         command=lambda v: value_label.config(text=f"{float(v):.2f}" if isinstance(from_, float) else str(int(float(v)))))
+        slider.pack(side=tk.RIGHT, fill=tk.X, expand=True, padx=(10, 10))
+        
+        # Store variable reference
+        if 'thresh' in config_key:
+            self.ear_thresh_var = var
+        elif 'frames' in config_key:
+            self.frames_var = var
+        elif 'camera' in config_key:
+            self.camera_var = var
     
     def test_camera(self):
         """Test if camera is working"""
@@ -239,13 +382,13 @@ class DrowsinessDetectorApp:
                 ret, frame = test_cap.read()
                 test_cap.release()
                 if ret:
-                    messagebox.showinfo("Camera Test", f"Camera {camera_index} is working!")
+                    messagebox.showinfo("✅ Camera Test", f"Camera {camera_index} is working!")
                 else:
-                    messagebox.showerror("Camera Test", f"Camera {camera_index} opened but couldn't read frame")
+                    messagebox.showerror("❌ Camera Test", f"Camera {camera_index} opened but couldn't read frame")
             else:
-                messagebox.showerror("Camera Test", f"Could not open camera {camera_index}")
+                messagebox.showerror("❌ Camera Test", f"Could not open camera {camera_index}")
         except Exception as e:
-            messagebox.showerror("Camera Test", f"Error: {str(e)}")
+            messagebox.showerror("❌ Camera Test", f"Error: {str(e)}")
     
     def save_settings(self):
         """Save current settings"""
@@ -255,11 +398,11 @@ class DrowsinessDetectorApp:
         self.config['enable_tts'] = self.tts_var.get()
         self.config['camera_index'] = self.camera_var.get()
         self.save_config()
-        messagebox.showinfo("Settings", "Settings saved successfully!")
+        messagebox.showinfo("💾 Settings", "Settings saved successfully!")
     
     def log_alert(self, message):
         """Add alert to log"""
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        timestamp = datetime.now().strftime("%H:%M:%S")
         log_entry = f"[{timestamp}] {message}\n"
         self.log_text.insert(tk.END, log_entry)
         self.log_text.see(tk.END)
@@ -307,7 +450,7 @@ class DrowsinessDetectorApp:
             except Exception as e:
                 print(f"Beep error: {e}")
         else:
-            print('\a')  # System beep fallback
+            print('\a')
     
     def toggle_detection(self):
         """Start or stop detection"""
@@ -318,7 +461,6 @@ class DrowsinessDetectorApp:
     
     def start_detection(self):
         """Start drowsiness detection"""
-        # Initialize MediaPipe
         mp_face_mesh = mp.solutions.face_mesh
         self.face_mesh = mp_face_mesh.FaceMesh(
             max_num_faces=1,
@@ -327,7 +469,6 @@ class DrowsinessDetectorApp:
             min_tracking_confidence=0.5
         )
         
-        # Open webcam
         camera_index = self.camera_var.get()
         if sys.platform == 'win32':
             self.cap = cv2.VideoCapture(camera_index, cv2.CAP_DSHOW)
@@ -341,20 +482,22 @@ class DrowsinessDetectorApp:
         self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
         self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
         
-        # Reset counters
         self.counter = 0
         self.alarm_on = False
         self.no_face_counter = 0
         self.last_no_face_warning = 0
         self.red_flash_frame = 0
         
-        # Update UI
         self.is_running = True
-        self.start_button.config(text="Stop Detection")
-        self.status_label.config(text="Status: Running", fg='green')
-        self.log_alert("Detection started")
+        self.start_button.configure_text("⏸ Stop Detection")
+        self.start_button.bg_color = self.colors['danger']
+        self.start_button.hover_color = "#C0392B"
+        self.start_button.itemconfig(self.start_button.rect, fill=self.colors['danger'])
         
-        # Start detection loop
+        self.status_label.config(text="Online", fg=self.colors['success'])
+        self.status_dot.itemconfig(self.status_circle, fill=self.colors['success'])
+        
+        self.log_alert("✅ Detection started")
         self.detect_loop()
     
     def stop_detection(self):
@@ -369,11 +512,16 @@ class DrowsinessDetectorApp:
             self.face_mesh.close()
             self.face_mesh = None
         
-        # Update UI
-        self.start_button.config(text="Start Detection")
-        self.status_label.config(text="Status: Stopped", fg='red')
+        self.start_button.configure_text("▶ Start Detection")
+        self.start_button.bg_color = self.colors['success']
+        self.start_button.hover_color = "#45B369"
+        self.start_button.itemconfig(self.start_button.rect, fill=self.colors['success'])
+        
+        self.status_label.config(text="Offline", fg=self.colors['danger'])
+        self.status_dot.itemconfig(self.status_circle, fill=self.colors['danger'])
+        
         self.video_label.config(image='')
-        self.log_alert("Detection stopped")
+        self.log_alert("⏹ Detection stopped")
     
     def detect_loop(self):
         """Main detection loop"""
@@ -387,22 +535,15 @@ class DrowsinessDetectorApp:
             messagebox.showerror("Error", "Failed to read from camera")
             return
         
-        # Flip for mirror view
         frame = cv2.flip(frame, 1)
-        
-        # Convert to RGB
         rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        
-        # Process with MediaPipe
         results = self.face_mesh.process(rgb_frame)
         
-        # Get current settings
         ear_threshold = self.ear_thresh_var.get()
         consec_frames = self.frames_var.get()
         
         if results.multi_face_landmarks:
-            # Face detected
-            self.face_status_label.config(text="Face: Detected", fg='green')
+            self.face_value.config(text="Detected", fg=self.colors['success'])
             self.no_face_counter = 0
             self.last_no_face_warning = 0
             self.red_flash_frame = 0
@@ -410,7 +551,6 @@ class DrowsinessDetectorApp:
             for face_landmarks in results.multi_face_landmarks:
                 h, w, _ = frame.shape
                 
-                # Extract eye points
                 left_eye_points = []
                 right_eye_points = []
                 
@@ -424,77 +564,61 @@ class DrowsinessDetectorApp:
                     y = int(face_landmarks.landmark[idx].y * h)
                     right_eye_points.append((x, y))
                 
-                # Calculate EAR
                 left_ear = self.eye_aspect_ratio(left_eye_points)
                 right_ear = self.eye_aspect_ratio(right_eye_points)
                 ear = (left_ear + right_ear) / 2.0
                 
-                # Draw eye points
                 for point in left_eye_points:
-                    cv2.circle(frame, point, 2, (0, 255, 0), -1)
+                    cv2.circle(frame, point, 3, (0, 255, 0), -1)
                 for point in right_eye_points:
-                    cv2.circle(frame, point, 2, (0, 255, 0), -1)
+                    cv2.circle(frame, point, 3, (0, 255, 0), -1)
                 
-                # Update EAR label
-                self.ear_label.config(text=f"EAR: {ear:.2f}")
+                self.ear_value.config(text=f"{ear:.3f}")
                 
-                # Check for drowsiness
                 if ear < ear_threshold:
                     self.counter += 1
-                    self.frames_label.config(text=f"Closed Frames: {self.counter}")
+                    self.frames_value.config(text=str(self.counter))
                     
                     if self.counter >= consec_frames:
                         if not self.alarm_on:
                             self.alarm_on = True
-                            self.log_alert("DROWSINESS DETECTED!")
+                            self.log_alert("⚠️ DROWSINESS DETECTED!")
                             
-                            # Update alerts count
-                            current = self.alerts_label.cget("text")
-                            count = int(current.split(": ")[1]) + 1
-                            self.alerts_label.config(text=f"Total Alerts: {count}")
+                            current = int(self.alerts_value.cget("text"))
+                            self.alerts_value.config(text=str(current + 1))
                         
-                        # Display warning
-                        cv2.putText(frame, "DROWSINESS ALERT!", (10, 30),
-                                    cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 0, 255), 2)
+                        cv2.putText(frame, "DROWSINESS ALERT!", (10, 40),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 1.2, (0, 0, 255), 3)
                         
-                        # Play beep
                         self.play_beep()
                 else:
                     self.counter = 0
                     self.alarm_on = False
-                    self.frames_label.config(text=f"Closed Frames: {self.counter}")
+                    self.frames_value.config(text=str(self.counter))
                 
-                # Display EAR on frame
-                cv2.putText(frame, f"EAR: {ear:.2f}", (300, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+                cv2.putText(frame, f"EAR: {ear:.2f}", (10, 470),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 0), 2)
         
         else:
-            # No face detected
-            self.face_status_label.config(text="Face: Not Detected", fg='red')
+            self.face_value.config(text="Not Detected", fg=self.colors['danger'])
             self.no_face_counter += 1
             self.red_flash_frame += 1
             
-            # Create red flashing overlay
             overlay = frame.copy()
             alpha = 0.6 if (self.red_flash_frame // 15) % 2 == 0 else 0.3
             overlay[:] = (0, 0, 255)
             cv2.addWeighted(overlay, alpha, frame, 1 - alpha, 0, frame)
             
-            # Display warning
-            cv2.putText(frame, "NO FACE DETECTED", (100, 240),
+            cv2.putText(frame, "NO FACE DETECTED", (120, 240),
                         cv2.FONT_HERSHEY_SIMPLEX, 1.2, (255, 255, 255), 3)
             
-            # Voice warning
             if self.no_face_counter >= 30:
                 if self.no_face_counter == 30 or (self.no_face_counter - self.last_no_face_warning) >= 60:
                     self.speak_async("No face detected")
                     self.last_no_face_warning = self.no_face_counter
-                    self.log_alert("No face detected warning")
+                    self.log_alert("👤 No face detected warning")
         
-        # Convert frame to PhotoImage for Tkinter
         frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        
-        # Resize to fit canvas if needed
         frame_rgb = cv2.resize(frame_rgb, (640, 480))
         
         img = Image.fromarray(frame_rgb)
@@ -502,7 +626,6 @@ class DrowsinessDetectorApp:
         self.video_label.imgtk = imgtk
         self.video_label.configure(image=imgtk)
         
-        # Schedule next frame
         self.root.after(10, self.detect_loop)
     
     def on_closing(self):
