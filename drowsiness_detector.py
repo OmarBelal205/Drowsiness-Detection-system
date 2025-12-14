@@ -34,28 +34,30 @@ except ImportError:
 
 
 # ==================== CONFIG ====================
+# ==================== CONFIG ====================
 DEFAULT_CONFIG = {
     'eye_ar_thresh': 0.25,
     'consec_frames': 20,
-    'calibration_frames': 90,
-    'adaptive_threshold': True,
-    'threshold_multiplier': 0.85,
-    'alert_level_1_frames': 20,
-    'alert_level_2_frames': 40,
-    'alert_level_3_frames': 60,
-    'alert_level_4_frames': 80,
     'enable_audio': True,
     'enable_tts': True,
     'camera_index': 0,
-    'debug_mode': False,
+    
+    # --- NEW ADAPTIVE/ADVANCED DETECTION SETTINGS ---
+    'adaptive_ear_enabled': True,       # Toggle adaptive feature
+    'calibration_frames': 90,           # ~3 seconds at 30 FPS
+    'threshold_multiplier': 0.82,       # EAR threshold will be Baseline * 0.82
+    'microsleep_duration_sec': 1.8,     # Alert 4 if eyes closed this long
+    'blink_rate_window_sec': 60,        # Analyze blinks over 60 seconds
+    'blink_rate_warning_bpm': 10,       # Warning if BPM drops below 10 (fatigue indicator)
 }
 
 def load_config():
+    # ... (Keep existing load_config logic, ensuring it merges with DEFAULT_CONFIG)
     if os.path.exists('drowsiness_config.json'):
         try:
             with open('drowsiness_config.json', 'r') as f:
                 config = json.load(f)
-                return {**DEFAULT_CONFIG, **config}
+                return {**DEFAULT_CONFIG, **config} # Merge defaults and file
         except:
             return DEFAULT_CONFIG.copy()
     return DEFAULT_CONFIG.copy()
@@ -64,81 +66,50 @@ def save_config(config):
     with open('drowsiness_config.json', 'w') as f:
         json.dump(config, f, indent=4)
 
-
+# ==================== DETECTION LOGIC ====================
 # ==================== DETECTION LOGIC ====================
 class DetectionLogic:
     def __init__(self, config):
         self.config = config
+        # Use the same eye landmarks as the main app
         self.LEFT_EYE = [362, 385, 387, 263, 373, 380]
         self.RIGHT_EYE = [33, 160, 158, 133, 153, 144]
         
+        self.reset()
+
+    def reset(self):
+        """Reset all state variables for a fresh start."""
+        self.counter = 0
+        
+        # Adaptive EAR State
         self.is_calibrating = False
         self.calibration_ears = []
         self.baseline_ear = None
         self.adaptive_threshold = None
-        self.counter = 0
-        self.current_alert_level = 0
+        
+        # Blink & Micro-sleep State
+        self.is_eyes_closed = False
+        self.closed_start_time = None
+        self.blink_timestamps = []
+        self.last_blink_warning_time = 0
+        self.last_microsleep_alert = 0
         
     def eye_aspect_ratio(self, eye_points):
+        """Calculate Eye Aspect Ratio (EAR) - Move this from the main app!"""
         A = distance.euclidean(eye_points[1], eye_points[5])
         B = distance.euclidean(eye_points[2], eye_points[4])
         C = distance.euclidean(eye_points[0], eye_points[3])
         return (A + B) / (2.0 * C)
     
-    def start_calibration(self):
-        self.is_calibrating = True
-        self.calibration_ears = []
-        self.baseline_ear = None
-        self.adaptive_threshold = None
-        return True
-    
-    def calibrate_frame(self, ear):
-        if not self.is_calibrating:
-            return False
-        
-        self.calibration_ears.append(ear)
-        
-        if len(self.calibration_ears) >= self.config['calibration_frames']:
-            self.baseline_ear = np.mean(self.calibration_ears)
-            self.adaptive_threshold = self.baseline_ear * self.config['threshold_multiplier']
-            self.is_calibrating = False
-            return True
-        
-        return False
-    
-    def get_threshold(self):
-        if self.config['adaptive_threshold'] and self.adaptive_threshold:
-            return self.adaptive_threshold
-        return self.config['eye_ar_thresh']
-    
-    def process_frame(self, ear):
-        threshold = self.get_threshold()
-        
-        if ear < threshold:
-            self.counter += 1
-        else:
-            self.counter = 0
-            self.current_alert_level = 0
-            return 0
-        
-        if self.counter >= self.config['alert_level_4_frames']:
-            self.current_alert_level = 4
-        elif self.counter >= self.config['alert_level_3_frames']:
-            self.current_alert_level = 3
-        elif self.counter >= self.config['alert_level_2_frames']:
-            self.current_alert_level = 2
-        elif self.counter >= self.config['alert_level_1_frames']:
-            self.current_alert_level = 1
-        else:
-            self.current_alert_level = 0
-        
-        return self.current_alert_level
-    
-    def reset(self):
-        self.counter = 0
-        self.current_alert_level = 0
+    # Placeholder for the new methods we'll add next
+    def start_calibration(self): pass
+    def calibrate_frame(self, ear): pass
+    def get_threshold(self): pass
+    def get_blink_rate(self): pass
+    def check_microsleep(self): pass
+    def process_frame(self, ear): pass 
 
-
+# (The rest of the DrowsinessDetectorApp class follows below this)
 # ==================== ALERT SYSTEM ====================
 class AlertSystem:
     def __init__(self, config):
